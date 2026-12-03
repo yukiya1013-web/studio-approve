@@ -93,6 +93,13 @@ function main() {
   $("go").hidden = false;
   $("go").onclick = () => run(d).catch((e) => status("承認されていません: " + (e.message || e), "bad"));
   $("save").onclick = async () => {
+    if (!result) {  // 署名していない（ページの再表示などで結果が空）なら保存しない
+      status("まだ Face ID で署名していません。上のボタンから承認してください。", "bad");
+      $("go").hidden = false;
+      $("save").hidden = true;
+      $("copy").hidden = true;
+      return;
+    }
     const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
     const file = new File([blob], "approval-" + d.nonce + ".json", { type: "application/json" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
