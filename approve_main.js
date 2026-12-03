@@ -23,11 +23,15 @@ function render(d) {
   const p = d.plan;
   $("raw").textContent = canonical(p) + "\nnonce: " + d.nonce + "\n期限: " + d.exp;
   if (d.kind === "register") {
+    $("kind").className = "reg";
+    $("kind").textContent = "登録用のページです（最初の 1 回だけ）。承認ではありません。登録済みなら閉じてください。";
     $("title").textContent = "このiPhoneを承認用に登録";
     $("sub").textContent = "登録名: " + p.label;
     $("go").textContent = "Face ID で登録";
     return;
   }
+  $("kind").className = "app";
+  $("kind").textContent = "承認用のページです";
   if (p.kind === "work_grant") {
     $("title").textContent = "作品の予算承認";
     $("sub").textContent = p.work;
@@ -65,13 +69,16 @@ async function run(d) {
     result = { nonce: d.nonce, response: {
       clientDataJSON: b64u(cred.response.clientDataJSON), attestationObject: b64u(cred.response.attestationObject) } };
   } else {
-    cred = await navigator.credentials.get({ publicKey: {
-      rpId: d.rp, challenge, userVerification: "required", timeout: 120000 } });
+    const pk = { rpId: d.rp, challenge, userVerification: "required", timeout: 120000 };
+    // 登録済みの鍵だけを候補にする（上書きされた古いパスキーを選ばせない）
+    if (Array.isArray(d.cred) && d.cred.length) pk.allowCredentials = d.cred.map((id) => ({ type: "public-key", id: unb64u(id) }));
+    cred = await navigator.credentials.get({ publicKey: pk });
     result = { nonce: d.nonce, response: {
       credentialId: b64u(cred.rawId), clientDataJSON: b64u(cred.response.clientDataJSON),
       authenticatorData: b64u(cred.response.authenticatorData), signature: b64u(cred.response.signature) } };
   }
-  status(d.kind === "register" ? "登録の署名ができました。保存してください。" : "承認の署名ができました。保存すると制作PCが確認します。", "ok");
+  status((d.kind === "register" ? "登録の署名ができました。" : "承認の署名ができました。") +
+    "下のボタン →「ドライブ」を選んで「アップロード」。保存場所はどこでも制作PCが見つけます（inbox 推奨）。", "ok");
   $("go").hidden = true;
   $("save").hidden = false;
   $("copy").hidden = false;
@@ -104,7 +111,12 @@ function main() {
     const file = new File([blob], "approval-" + d.nonce + ".json", { type: "application/json" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       // 題名を付けると Google Drive がファイルではなく題名の文字だけを保存する（2026-12-05 実機）。ファイルだけ渡す
-      await navigator.share({ files: [file] });   // 共有シート → Google Drive
+      try {
+        await navigator.share({ files: [file] });   // 共有シート → Google Drive
+        status("共有しました。Drive の画面で「アップロード」まで押したか確認してください。", "ok");
+      } catch (e) {
+        status("保存されていません（" + (e.message || e) + "）。もう一度「結果を Google Drive に保存」を押してください。", "bad");
+      }
     } else {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
