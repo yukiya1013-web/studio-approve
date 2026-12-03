@@ -96,7 +96,8 @@ function main() {
     const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
     const file = new File([blob], "approval-" + d.nonce + ".json", { type: "application/json" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: "承認結果" });   // 共有シート → Google Drive
+      // 題名を付けると Google Drive がファイルではなく題名の文字だけを保存する（2026-12-05 実機）。ファイルだけ渡す
+      await navigator.share({ files: [file] });   // 共有シート → Google Drive
     } else {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
